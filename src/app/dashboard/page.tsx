@@ -2,7 +2,6 @@ import Link from "next/link";
 import {
   CalendarDays,
   CarFront,
-  ClipboardCheck,
   ClipboardPen,
   Clock3,
   FileText,
@@ -35,7 +34,11 @@ const configurationActions: DashboardAction[] = [
     href: "/dashboard/user-configuration",
   },
   { label: "Flexible", icon: ListChecks, href: "/dashboard/flexible" },
-  { label: "Edit Profile", icon: UserRoundPen },
+  {
+    label: "Edit Profile",
+    icon: UserRoundPen,
+    href: "/dashboard/edit-profile",
+  },
 ];
 
 const reportActions: DashboardAction[] = [
