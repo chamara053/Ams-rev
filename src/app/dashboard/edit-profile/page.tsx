@@ -1,0 +1,344 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Navbar from "@/components/dashboard/Navbar";
+import DatePickerInput from "@/components/dashboard/DatePickerInput";
+import EditProfileModal from "@/components/dashboard/EditProfile";
+import FlexibleMultiSelect from "@/components/dashboard/FlexibleMultiSelect";
+import type { FlexibleOption } from "@/types/flexible";
+
+interface ProfileRequest {
+  reference: string;
+  category: string;
+  requester: string;
+  requestedOn: string;
+  assignedTo: string;
+  status: string;
+}
+
+const PROFILE_STATUS_OPTIONS: FlexibleOption[] = [
+  { id: "approved", label: "Approved" },
+  { id: "rejected", label: "Rejected" },
+  { id: "pending-approval", label: "Pending Approval" },
+  { id: "pending-recommendation", label: "Pending Recommendation" },
+];
+
+const TABLE_HEADERS = [
+  "Reference",
+  "Request category",
+  "Requester",
+  "Requested on",
+  "Assign to",
+  "Current status",
+  "",
+  "",
+];
+
+const PROFILE_REQUESTS: ProfileRequest[] = [];
+
+function downloadFile(content: string, fileName: string, contentType: string) {
+  const file = new Blob([content], { type: contentType });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function escapeCsvCell(value: string) {
+  return `"${value.replaceAll('"', '""')}"`;
+}
+
+export default function EditProfilePage() {
+  const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [startDate, setStartDate] = useState("2026/11/01");
+  const [endDate, setEndDate] = useState("2026/11/30");
+  const [appliedFilters, setAppliedFilters] = useState<{
+    categoryIds: string[];
+    startDate: string;
+    endDate: string;
+  } | null>(null);
+  const [search, setSearch] = useState("");
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [exportMessage, setExportMessage] = useState("");
+
+  const filteredRequests = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return PROFILE_REQUESTS.filter((request) => {
+      const matchesSearch =
+        !query ||
+        Object.values(request).some((value) =>
+          value.toLowerCase().includes(query)
+        );
+      const matchesCategory =
+        !appliedFilters?.categoryIds.length ||
+        appliedFilters.categoryIds.includes(
+          request.status.toLowerCase().replaceAll(" ", "-")
+        );
+      const requestedOn = request.requestedOn.replaceAll("-", "/");
+      const matchesStart =
+        !appliedFilters?.startDate ||
+        requestedOn >= appliedFilters.startDate;
+      const matchesEnd =
+        !appliedFilters?.endDate || requestedOn <= appliedFilters.endDate;
+      return matchesSearch && matchesCategory && matchesStart && matchesEnd;
+    });
+  }, [appliedFilters, search]);
+
+  function viewProfileHistory() {
+    setAppliedFilters({ categoryIds, startDate, endDate });
+  }
+
+  function exportCsv() {
+    const rows = [
+      TABLE_HEADERS.slice(0, 6),
+      ...filteredRequests.map((request) => [
+        request.reference,
+        request.category,
+        request.requester,
+        request.requestedOn,
+        request.assignedTo,
+        request.status,
+      ]),
+    ];
+    downloadFile(
+      rows.map((row) => row.map(escapeCsvCell).join(",")).join("\r\n"),
+      "profile-request-history.csv",
+      "text/csv;charset=utf-8"
+    );
+    setExportMessage("CSV export downloaded.");
+  }
+
+  function exportExcel() {
+    const rows = [
+      TABLE_HEADERS.slice(0, 6),
+      ...filteredRequests.map((request) => [
+        request.reference,
+        request.category,
+        request.requester,
+        request.requestedOn,
+        request.assignedTo,
+        request.status,
+      ]),
+    ];
+    const table = `<table>${rows
+      .map(
+        (row) =>
+          `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`
+      )
+      .join("")}</table>`;
+    downloadFile(
+      table,
+      "profile-request-history.xls",
+      "application/vnd.ms-excel"
+    );
+    setExportMessage("Excel export downloaded.");
+  }
+
+  async function copyTable() {
+    try {
+      const content = [
+        TABLE_HEADERS.slice(0, 6).join("\t"),
+        ...filteredRequests.map((request) =>
+          [
+            request.reference,
+            request.category,
+            request.requester,
+            request.requestedOn,
+            request.assignedTo,
+            request.status,
+          ].join("\t")
+        ),
+      ].join("\n");
+      await navigator.clipboard.writeText(content);
+      setExportMessage("Table copied to clipboard.");
+    } catch {
+      setExportMessage("Unable to copy the table. Check clipboard permissions.");
+    }
+  }
+
+  return (
+    <div className="dashboard-shell flex min-h-screen flex-col">
+      <Navbar />
+
+      <main className="relative z-10 flex flex-1 flex-col gap-3 p-3">
+        <section className="rounded border border-gray-200 border-b-2 border-b-[#7a161d] bg-white px-4 py-3 shadow-sm">
+          <h1 className="border-b border-gray-200 pb-2 text-base font-semibold text-gray-800">
+            Edit my profile
+          </h1>
+          <div className="grid grid-cols-1 gap-2.5 pt-2 sm:grid-cols-2 lg:grid-cols-5">
+            <FlexibleMultiSelect
+              options={PROFILE_STATUS_OPTIONS}
+              value={categoryIds}
+              onChange={setCategoryIds}
+              placeholder="Nothing selected"
+            />
+            <DatePickerInput
+              value={startDate}
+              onChange={setStartDate}
+              ariaLabel="Start date"
+            />
+            <DatePickerInput
+              value={endDate}
+              onChange={setEndDate}
+              ariaLabel="End date"
+            />
+            <button
+              type="button"
+              onClick={viewProfileHistory}
+              className="h-10 border border-emerald-500 bg-white px-3 text-sm text-emerald-700 transition hover:bg-emerald-50"
+            >
+              View Profile
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsEditModalOpen(true)}
+              className="h-10 border border-sky-400 bg-white px-3 text-sm text-sky-600 transition hover:bg-sky-50"
+            >
+              Edit Profile
+            </button>
+          </div>
+        </section>
+
+        <section
+          aria-label="Profile request history"
+          className="rounded border border-gray-200 border-b-2 border-b-[#7a161d] bg-white p-3 shadow-sm"
+        >
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={copyTable}
+                className="border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
+              >
+                Copy
+              </button>
+              <button
+                type="button"
+                onClick={exportCsv}
+                className="border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
+              >
+                CSV
+              </button>
+              <button
+                type="button"
+                onClick={exportExcel}
+                className="border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
+              >
+                Excel
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
+              >
+                PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
+              >
+                Print
+              </button>
+            </div>
+
+            <label className="flex items-center gap-2 text-sm text-gray-800">
+              Search:
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                className="h-9 w-52 rounded border border-gray-300 px-2 text-sm outline-none focus:border-sky-400"
+              />
+            </label>
+          </div>
+
+          {exportMessage && (
+            <p role="status" className="mb-2 text-xs text-gray-600">
+              {exportMessage}
+            </p>
+          )}
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="text-gray-900">
+                  {TABLE_HEADERS.map((header, index) => (
+                    <th
+                      key={header || `action-${index}`}
+                      scope="col"
+                      aria-label={header || `Action ${index - 5}`}
+                      className={`border border-gray-400 border-b-2 border-b-[#7a161d] px-3 py-3 font-semibold ${
+                        header ? "" : "w-[4.5%]"
+                      }`}
+                    >
+                      {header}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRequests.length ? (
+                  filteredRequests.map((request) => (
+                    <tr key={request.reference} className="text-gray-800">
+                      <td className="border border-gray-300 px-3 py-2">{request.reference}</td>
+                      <td className="border border-gray-300 px-3 py-2">{request.category}</td>
+                      <td className="border border-gray-300 px-3 py-2">{request.requester}</td>
+                      <td className="border border-gray-300 px-3 py-2">{request.requestedOn}</td>
+                      <td className="border border-gray-300 px-3 py-2">{request.assignedTo}</td>
+                      <td className="border border-gray-300 px-3 py-2">{request.status}</td>
+                      <td className="border border-gray-300 px-3 py-2" />
+                      <td className="border border-gray-300 px-3 py-2" />
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td
+                      colSpan={8}
+                      className="border border-gray-400 px-3 py-3 text-center text-gray-800"
+                    >
+                      No data available in table
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 text-sm text-gray-700">
+            <p>
+              Showing {filteredRequests.length ? 1 : 0} to{" "}
+              {filteredRequests.length} of {filteredRequests.length} entries
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled
+                className="px-3 py-1 text-gray-500 disabled:cursor-not-allowed"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled
+                className="px-3 py-1 text-gray-500 disabled:cursor-not-allowed"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="relative z-10 bg-gray-200 px-4 py-3 text-center text-sm text-[#7a161d]">
+        Powered by <span className="font-semibold">Sri Lanka Telecom</span>
+      </footer>
+
+      {isEditModalOpen && (
+        <EditProfileModal onClose={() => setIsEditModalOpen(false)} />
+      )}
+    </div>
+  );
+}
