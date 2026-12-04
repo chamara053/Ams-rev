@@ -20,12 +20,24 @@ type DashboardAction = {
 };
 
 const attendanceActions: DashboardAction[] = [
-  { label: "Time Card", icon: UserCheck },
-  { label: "Leaves", icon: Flag },
-  { label: "Movements", icon: CarFront },
-  { label: "Work on Holiday", icon: Flag },
-  { label: "Correction", icon: Clock3 },
-  { label: "Submit Time Card", icon: CalendarDays },
+  {
+    label: "Time Card",
+    icon: UserCheck,
+    href: "/dashboard/attendance/time-card",
+  },
+  { label: "Leaves", icon: Flag, href: "/dashboard/attendance/leaves" },
+  { label: "Movements", icon: CarFront, href: "/dashboard/attendance/movements" },
+  {
+    label: "Work on Holiday",
+    icon: Flag,
+    href: "/dashboard/attendance/work-on-holiday",
+  },
+  { label: "Correction", icon: Clock3, href: "/dashboard/attendance/correction" },
+  {
+    label: "Submit Time Card",
+    icon: CalendarDays,
+    href: "/dashboard/attendance/submit-time-card",
+  },
 ];
 
 const configurationActions: DashboardAction[] = [
