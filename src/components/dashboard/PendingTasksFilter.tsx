@@ -23,14 +23,18 @@ export default function PendingTasksFilter({
   selectedIds,
   onChangeSelectedIds,
   onViewTasks,
-  onBulkApproval: _onBulkApproval,
-  canBulkApprove: _canBulkApprove,
   loading = false,
 }: PendingTasksFilterProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Closing the dropdown always clears the search text
+  const closeDropdown = () => {
+    setOpen(false);
+    setSearch("");
+  };
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {
@@ -39,12 +43,14 @@ export default function PendingTasksFilter({
         !containerRef.current.contains(e.target as Node)
       ) {
         setOpen(false);
+        setSearch("");
       }
     }
 
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setOpen(false);
+        setSearch("");
       }
     }
 
@@ -59,8 +65,6 @@ export default function PendingTasksFilter({
   useEffect(() => {
     if (open) {
       searchInputRef.current?.focus();
-    } else {
-      setSearch("");
     }
   }, [open]);
 
@@ -135,7 +139,7 @@ export default function PendingTasksFilter({
             type="button"
             aria-expanded={open}
             aria-haspopup="listbox"
-            onClick={() => setOpen((prev) => !prev)}
+            onClick={() => (open ? closeDropdown() : setOpen(true))}
             className="flex h-8 w-56 items-center justify-between rounded-l border border-gray-300 bg-white px-3 text-left text-xs text-gray-700 hover:border-gray-400 focus:outline-none"
           >
             <span className="truncate">{summaryLabel}</span>
@@ -252,7 +256,7 @@ export default function PendingTasksFilter({
         <button
           type="button"
           onClick={() => {
-            setOpen(false);
+            closeDropdown();
             onViewTasks();
           }}
           disabled={loading}

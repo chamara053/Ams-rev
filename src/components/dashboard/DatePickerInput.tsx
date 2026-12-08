@@ -76,12 +76,15 @@ export default function DatePickerInput({
     parsedSelected ? parsedSelected.getMonth() : 10 // November (0-indexed)
   );
 
-  useEffect(() => {
+  // Jump the calendar to a newly entered valid date (adjusted during render, not in an effect)
+  const [prevValue, setPrevValue] = useState(value);
+  if (value !== prevValue) {
+    setPrevValue(value);
     if (parsedSelected) {
       setViewYear(parsedSelected.getFullYear());
       setViewMonth(parsedSelected.getMonth());
     }
-  }, [parsedSelected]);
+  }
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {

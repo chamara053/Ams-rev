@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { ChangeEvent, FormEvent, useState } from "react";
 import { registerUser } from "@/api/authApi";
@@ -88,7 +87,7 @@ export default function RegisterCard() {
   }
 
   return (
-    <section className="mx-auto w-full max-w-[1320px] rounded-sm bg-white/95 px-6 py-6 text-[#26354d] shadow-xl">
+    <section className="mx-auto w-full max-w-330 rounded-sm bg-white/95 px-6 py-6 text-[#26354d] shadow-xl">
       <h1 className="mb-5 border-b border-[#6B0F1A]/20 pb-2 text-[27px] font-bold text-[#26354d]">
         Register Employee
       </h1>
@@ -148,7 +147,7 @@ export default function RegisterCard() {
             </div>
             <div>
               <label className="mb-2 block text-[14px] font-bold" htmlFor="permanentAddress">Permanent Address</label>
-              <textarea id="permanentAddress" className="min-h-[44px] w-full resize-y border border-gray-300 px-3 py-2 text-[14px] text-gray-700 outline-none focus:border-[#6B0F1A]" placeholder="Permanent Address" value={form.permanentAddress} onChange={(event) => updateField("permanentAddress", event.target.value)} />
+              <textarea id="permanentAddress" className="min-h-11 w-full resize-y border border-gray-300 px-3 py-2 text-[14px] text-gray-700 outline-none focus:border-[#6B0F1A]" placeholder="Permanent Address" value={form.permanentAddress} onChange={(event) => updateField("permanentAddress", event.target.value)} />
               {requiredError("permanentAddress")}
             </div>
             <div>
