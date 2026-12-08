@@ -4,6 +4,7 @@ import { useState } from "react";
 import Navbar from "@/components/dashboard/Navbar";
 import PendingTasksFilter from "@/components/dashboard/PendingTasksFilter";
 import PendingTasksTable from "@/components/dashboard/PendingTasksTable";
+import ErrorAlertModal from "@/components/dashboard/ErrorAlertModal";
 import {
   MOCK_PENDING_TASKS,
   PendingTaskItem,
@@ -19,8 +20,14 @@ export default function PendingTasksPage() {
   const [tasks, setTasks] = useState<PendingTaskItem[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorModalOpen, setErrorModalOpen] = useState(false);
 
   const handleViewTasks = async () => {
+    if (selectedIds.length === 0) {
+      setErrorModalOpen(true);
+      return;
+    }
+
     setLoading(true);
     setHasSearched(true);
 
@@ -35,12 +42,9 @@ export default function PendingTasksPage() {
         )
       );
 
-      const matched =
-        selectedLabels.size === 0
-          ? []
-          : MOCK_PENDING_TASKS.filter((t) =>
-              selectedLabels.has(t.requestCategory.toLowerCase())
-            );
+      const matched = MOCK_PENDING_TASKS.filter((t) =>
+        selectedLabels.has(t.requestCategory.toLowerCase())
+      );
 
       setTasks(matched);
     } finally {
@@ -78,6 +82,15 @@ export default function PendingTasksPage() {
           Powered by <span className="font-semibold">Sri Lanka Telecom</span>
         </footer>
       </main>
+
+      <ErrorAlertModal
+        open={errorModalOpen}
+        title="Error"
+        message={
+          "No request type is selected. Please select at least one.\nThank you."
+        }
+        onClose={() => setErrorModalOpen(false)}
+      />
     </div>
   );
 }

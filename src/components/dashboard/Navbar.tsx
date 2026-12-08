@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { ChevronDown, CircleUserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
@@ -175,8 +176,28 @@ export default function Navbar({ avatarUrl }: NavbarProps) {
         {menuOpen && (
           <div
             role="menu"
+<<<<<<< HEAD
+            className="absolute right-12 top-[58px] z-20 w-56 rounded border border-gray-200 bg-white py-1 text-gray-900 shadow-lg"
+=======
             className="absolute right-0 top-[58px] z-20 w-48 rounded border border-gray-200 bg-white py-1 text-gray-800 shadow-lg"
+>>>>>>> 54cea05d9ac4b0367a6a58cd5d8ce156b352dad9
           >
+            <Link
+              href="/dashboard/change-password"
+              role="menuitem"
+              onClick={() => setMenuOpen(false)}
+              className="block w-full px-7 py-1.5 text-left text-lg hover:bg-gray-50"
+            >
+              Change password
+            </Link>
+            <Link
+              href="/dashboard/edit-profile"
+              role="menuitem"
+              onClick={() => setMenuOpen(false)}
+              className="block w-full px-7 py-1.5 text-left text-lg hover:bg-gray-50"
+            >
+              Edit my profile
+            </Link>
             <button
               type="button"
               role="menuitem"
@@ -205,7 +226,7 @@ export default function Navbar({ avatarUrl }: NavbarProps) {
               type="button"
               role="menuitem"
               onClick={logout}
-              className="block w-full px-4 py-2 text-left text-sm hover:bg-red-50 hover:text-[#7d1416]"
+              className="block w-full px-7 py-1.5 text-left text-lg hover:bg-red-50 hover:text-[#7d1416]"
             >
               Logout
             </button>

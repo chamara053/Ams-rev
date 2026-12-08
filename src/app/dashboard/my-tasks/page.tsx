@@ -4,6 +4,7 @@ import { useState } from "react";
 import Navbar from "@/components/dashboard/Navbar";
 import MyTasksFilter from "@/components/dashboard/MyTasksFilter";
 import PendingTasksTable from "@/components/dashboard/PendingTasksTable";
+import ErrorAlertModal from "@/components/dashboard/ErrorAlertModal";
 import {
   EMPLOYEE_OPTIONS,
   MY_TASK_CATEGORY_OPTIONS,
@@ -24,8 +25,14 @@ export default function MyTasksPage() {
   const [tasks, setTasks] = useState<PendingTaskItem[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorModalOpen, setErrorModalOpen] = useState(false);
 
   const handleViewTasks = async () => {
+    if (filters.categoryIds.length === 0) {
+      setErrorModalOpen(true);
+      return;
+    }
+
     setLoading(true);
     setHasSearched(true);
 
@@ -62,6 +69,15 @@ export default function MyTasksPage() {
           Powered by <span className="font-semibold">Sri Lanka Telecom</span>
         </footer>
       </div>
+
+      <ErrorAlertModal
+        open={errorModalOpen}
+        title="Error"
+        message={
+          "No request type is selected. Please select at least one.\nThank you."
+        }
+        onClose={() => setErrorModalOpen(false)}
+      />
     </div>
   );
 }
