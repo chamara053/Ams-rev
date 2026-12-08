@@ -54,12 +54,17 @@ const configurationActions: DashboardAction[] = [
 ];
 
 const reportActions: DashboardAction[] = [
-  { label: "Weekly Time Card", icon: CalendarDays },
-  { label: "Duty Roster", icon: FileText },
-  { label: "Over Time Application", icon: Flag },
-  { label: "Over Time Report", icon: Flag },
-  { label: "Trainee Report", icon: Flag },
-  { label: "Time Card Status", icon: Clock3 },
+  {
+    label: "Weekly Time Card",
+    icon: CalendarDays,
+    href: "/dashboard/reports/weekly-time-card",
+  },
+  { label: "Duty Roster", icon: FileText, href: "/dashboard/reports/duty-roster" },
+  {
+    label: "Over Time Application",
+    icon: Flag,
+    href: "/dashboard/reports/over-time-application",
+  },
 ];
 
 function ActionCard({ action }: { action: DashboardAction }) {
