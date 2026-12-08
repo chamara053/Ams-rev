@@ -176,11 +176,7 @@ export default function Navbar({ avatarUrl }: NavbarProps) {
         {menuOpen && (
           <div
             role="menu"
-<<<<<<< HEAD
-            className="absolute right-12 top-[58px] z-20 w-56 rounded border border-gray-200 bg-white py-1 text-gray-900 shadow-lg"
-=======
             className="absolute right-0 top-[58px] z-20 w-48 rounded border border-gray-200 bg-white py-1 text-gray-800 shadow-lg"
->>>>>>> 54cea05d9ac4b0367a6a58cd5d8ce156b352dad9
           >
             <Link
               href="/dashboard/change-password"
