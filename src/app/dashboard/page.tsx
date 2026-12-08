@@ -19,12 +19,24 @@ type DashboardAction = {
 };
 
 const attendanceActions: DashboardAction[] = [
-  { label: "Time Card", icon: UserCheck },
-  { label: "Leaves", icon: Flag },
-  { label: "Movements", icon: CarFront },
-  { label: "Work on Holiday", icon: Flag },
-  { label: "Correction", icon: Clock3 },
-  { label: "Submit Time Card", icon: CalendarDays },
+  {
+    label: "Time Card",
+    icon: UserCheck,
+    href: "/dashboard/attendance/time-card",
+  },
+  { label: "Leaves", icon: Flag, href: "/dashboard/attendance/leaves" },
+  { label: "Movements", icon: CarFront, href: "/dashboard/attendance/movements" },
+  {
+    label: "Work on Holiday",
+    icon: Flag,
+    href: "/dashboard/attendance/work-on-holiday",
+  },
+  { label: "Correction", icon: Clock3, href: "/dashboard/attendance/correction" },
+  {
+    label: "Submit Time Card",
+    icon: CalendarDays,
+    href: "/dashboard/attendance/submit-time-card",
+  },
 ];
 
 const configurationActions: DashboardAction[] = [
@@ -42,12 +54,17 @@ const configurationActions: DashboardAction[] = [
 ];
 
 const reportActions: DashboardAction[] = [
-  { label: "Weekly Time Card", icon: CalendarDays },
-  { label: "Duty Roster", icon: FileText },
-  { label: "Over Time Application", icon: Flag },
-  { label: "Over Time Report", icon: Flag },
-  { label: "Trainee Report", icon: Flag },
-  { label: "Time Card Status", icon: Clock3 },
+  {
+    label: "Weekly Time Card",
+    icon: CalendarDays,
+    href: "/dashboard/reports/weekly-time-card",
+  },
+  { label: "Duty Roster", icon: FileText, href: "/dashboard/reports/duty-roster" },
+  {
+    label: "Over Time Application",
+    icon: Flag,
+    href: "/dashboard/reports/over-time-application",
+  },
 ];
 
 function ActionCard({ action }: { action: DashboardAction }) {

@@ -262,7 +262,7 @@ export default function EditProfilePage() {
           )}
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+            <table className="w-full min-w-225 border-collapse text-left text-sm">
               <thead>
                 <tr className="text-gray-900">
                   {TABLE_HEADERS.map((header, index) => (

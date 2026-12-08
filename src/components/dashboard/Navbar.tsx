@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { ChevronDown, CircleUserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
@@ -122,9 +123,9 @@ export default function Navbar({ avatarUrl }: NavbarProps) {
   }
 
   return (
-    <header className="h-[68px] bg-[#7d1416] text-white flex items-center px-2.5 border-b border-[#6f1012] shadow-sm">
-      <div className="flex items-center min-w-[310px] max-lg:min-w-[220px] max-sm:min-w-[64px]">
-        <div className="relative h-[54px] w-[54px] shrink-0 mr-2">
+    <header className="h-17 bg-[#7d1416] text-white flex items-center px-2.5 border-b border-[#6f1012] shadow-sm">
+      <div className="flex items-center min-w-77.5 max-lg:min-w-55 max-sm:min-w-16">
+        <div className="relative h-13.5 w-13.5 shrink-0 mr-2">
           <Image
             src="/images/logo (1).png"
             alt="Ceylon Electricity Board"
@@ -149,7 +150,7 @@ export default function Navbar({ avatarUrl }: NavbarProps) {
         <button
           type="button"
           onClick={() => setMenuOpen((open) => !open)}
-          className="flex h-[54px] items-center gap-2 text-white"
+          className="flex h-13.5 items-center gap-2 text-white"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           aria-label="Open user menu"
@@ -165,7 +166,7 @@ export default function Navbar({ avatarUrl }: NavbarProps) {
                 className="rounded-full object-cover"
               />
             ) : (
-              <CircleUserRound className="h-[52px] w-[52px] fill-[#bfc6c9] text-white" />
+              <CircleUserRound className="h-13 w-13 fill-[#bfc6c9] text-white" />
             )}
           </span>
           <span className="text-base max-md:hidden">Hi | User</span>
@@ -175,8 +176,24 @@ export default function Navbar({ avatarUrl }: NavbarProps) {
         {menuOpen && (
           <div
             role="menu"
-            className="absolute right-0 top-[58px] z-20 w-48 rounded border border-gray-200 bg-white py-1 text-gray-800 shadow-lg"
+            className="absolute right-0 top-14.5 z-20 w-48 rounded border border-gray-200 bg-white py-1 text-gray-800 shadow-lg"
           >
+            <Link
+              href="/dashboard/change-password"
+              role="menuitem"
+              onClick={() => setMenuOpen(false)}
+              className="block w-full px-7 py-1.5 text-left text-lg hover:bg-gray-50"
+            >
+              Change password
+            </Link>
+            <Link
+              href="/dashboard/edit-profile"
+              role="menuitem"
+              onClick={() => setMenuOpen(false)}
+              className="block w-full px-7 py-1.5 text-left text-lg hover:bg-gray-50"
+            >
+              Edit my profile
+            </Link>
             <button
               type="button"
               role="menuitem"
@@ -205,7 +222,7 @@ export default function Navbar({ avatarUrl }: NavbarProps) {
               type="button"
               role="menuitem"
               onClick={logout}
-              className="block w-full px-4 py-2 text-left text-sm hover:bg-red-50 hover:text-[#7d1416]"
+              className="block w-full px-7 py-1.5 text-left text-lg hover:bg-red-50 hover:text-[#7d1416]"
             >
               Logout
             </button>
