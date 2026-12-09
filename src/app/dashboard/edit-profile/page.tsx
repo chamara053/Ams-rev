@@ -1,6 +1,28 @@
+"use client";
+
 import Navbar from "@/components/dashboard/Navbar";
+import EditProfileModal, {
+  EditProfileFormValues,
+} from "@/components/dashboard/EditProfileModal";
+import { useState } from "react";
 
 export default function EditProfilePage() {
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [profileValues, setProfileValues] =
+    useState<Partial<EditProfileFormValues> | undefined>();
+
+  const handleEditProfile = () => {
+    setIsEditModalOpen(true);
+  };
+
+  const handleCloseEditProfile = () => {
+    setIsEditModalOpen(false);
+  };
+
+  const handleSubmitEditProfile = (values: EditProfileFormValues) => {
+    setProfileValues(values);
+  };
+
   return (
     <div className="dashboard-shell">
       <Navbar />
@@ -47,6 +69,7 @@ export default function EditProfilePage() {
               </button>
               <button
                 type="button"
+                onClick={handleEditProfile}
                 className="h-10 w-full min-w-[180px] rounded border border-sky-500 bg-white px-3 text-base text-sky-600 transition hover:bg-sky-50 focus:outline-none focus:ring-2 focus:ring-sky-300 sm:w-[16.5%]"
               >
                 Edit Profile
@@ -99,6 +122,14 @@ export default function EditProfilePage() {
           Powered by Sri Lanka Telecom
         </footer>
       </main>
+
+      <EditProfileModal
+        key={isEditModalOpen ? "profile-edit-open" : "profile-edit-closed"}
+        open={isEditModalOpen}
+        initialData={profileValues}
+        onClose={handleCloseEditProfile}
+        onSubmit={handleSubmitEditProfile}
+      />
     </div>
   );
 }
