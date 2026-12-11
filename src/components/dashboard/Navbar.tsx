@@ -2,130 +2,52 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronDown, CircleUserRound } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { ChevronDown } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { getReportsApi } from "@/services/reports/reportsApi";
 
-const AVATAR_STORAGE_KEY = "ams-navbar-avatar";
-const AVATAR_CHANGE_EVENT = "ams-navbar-avatar-change";
-const MAX_AVATAR_FILE_SIZE = 5 * 1024 * 1024;
-const MAX_AVATAR_DIMENSION = 512;
-
-function getStoredAvatar(): string | null {
-  try {
-    return window.localStorage.getItem(AVATAR_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function subscribeToAvatarChanges(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  window.addEventListener(AVATAR_CHANGE_EVENT, onChange);
-  return () => {
-    window.removeEventListener("storage", onChange);
-    window.removeEventListener(AVATAR_CHANGE_EVENT, onChange);
-  };
-}
-
-function getServerAvatar() {
-  return null;
-}
-
-function resizeAvatar(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-
-    reader.onerror = () => reject(new Error("Unable to read the selected image."));
-    reader.onload = () => {
-      const image = new window.Image();
-      image.onerror = () => reject(new Error("Unable to load the selected image."));
-      image.onload = () => {
-        const scale = Math.min(
-          1,
-          MAX_AVATAR_DIMENSION / Math.max(image.width, image.height)
-        );
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(image.width * scale));
-        canvas.height = Math.max(1, Math.round(image.height * scale));
-
-        const context = canvas.getContext("2d");
-        if (!context) {
-          reject(new Error("Unable to process the selected image."));
-          return;
-        }
-
-        context.fillStyle = "#ffffff";
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.85));
-      };
-      image.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-interface NavbarProps {
-  avatarUrl?: string;
-}
-
-export default function Navbar({ avatarUrl }: NavbarProps) {
-  const router = useRouter();
+export default function Navbar() {
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [isPhotoViewerOpen, setIsPhotoViewerOpen] = useState(false);
-  const [temporaryAvatarUrl, setTemporaryAvatarUrl] = useState<string | null>(null);
-  const [avatarError, setAvatarError] = useState("");
-  const avatarInputRef = useRef<HTMLInputElement>(null);
-  const savedAvatarUrl = useSyncExternalStore(
-    subscribeToAvatarChanges,
-    getStoredAvatar,
-    getServerAvatar
-  );
-  const displayedAvatarUrl =
-    temporaryAvatarUrl || savedAvatarUrl || avatarUrl;
+  const [callingName, setCallingName] = useState("");
 
-  async function handleAvatarChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file) return;
+  useEffect(() => {
+    let active = true;
+    getReportsApi()
+      .getSessionUser()
+      .then((user) => {
+        if (active) setCallingName(user.callingName);
+      });
 
-    if (!file.type.startsWith("image/")) {
-      setAvatarError("Choose an image file.");
-      return;
-    }
+    return () => {
+      active = false;
+    };
+  }, []);
 
-    if (file.size > MAX_AVATAR_FILE_SIZE) {
-      setAvatarError("Choose an image smaller than 5 MB.");
-      return;
-    }
+  useEffect(() => {
+    if (!menuOpen) return;
 
-    try {
-      const resizedAvatar = await resizeAvatar(file);
-      setTemporaryAvatarUrl(resizedAvatar);
-      setAvatarError("");
-      try {
-        window.localStorage.setItem(AVATAR_STORAGE_KEY, resizedAvatar);
-        window.dispatchEvent(new Event(AVATAR_CHANGE_EVENT));
-      } catch {
-        setAvatarError("Photo updated, but could not be saved for future visits.");
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!dropdownRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
       }
-    } catch (error) {
-      setAvatarError(
-        error instanceof Error ? error.message : "Unable to update the photo."
-      );
-    }
-  }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
 
-  function logout() {
-    setMenuOpen(false);
-    router.push("/login");
-  }
+    document.addEventListener("click", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("click", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [menuOpen]);
 
   return (
-    <header className="h-17 bg-[#7d1416] text-white flex items-center px-2.5 border-b border-[#6f1012] shadow-sm">
-      <div className="flex items-center min-w-77.5 max-lg:min-w-55 max-sm:min-w-16">
-        <div className="relative h-13.5 w-13.5 shrink-0 mr-2">
+    <header className="h-[68px] bg-[#7d1416] text-white flex items-center px-2.5 border-b border-[#6f1012] shadow-sm">
+      <div className="flex items-center min-w-[310px] max-lg:min-w-[220px] max-sm:min-w-[64px]">
+        <div className="relative h-[54px] w-[54px] shrink-0 mr-2">
           <Image
             src="/images/logo (1).png"
             alt="Ceylon Electricity Board"
@@ -146,43 +68,36 @@ export default function Navbar({ avatarUrl }: NavbarProps) {
         Attendance Management System
       </h2>
 
-      <div className="relative">
+      <div ref={dropdownRef} className="relative flex items-center">
+        <Image
+          src="/reports/images/avatar.png"
+          alt="Avatar"
+          width={50}
+          height={50}
+          className="h-[50px] w-[50px] rounded-full object-cover"
+        />
         <button
           type="button"
           onClick={() => setMenuOpen((open) => !open)}
-          className="flex h-13.5 items-center gap-2 text-white"
+          className="ml-1 flex items-center gap-1 text-white"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           aria-label="Open user menu"
         >
-          <span className="relative grid h-14 w-14 place-items-center overflow-hidden rounded-full border-2 border-white/85 bg-[#e8e8e8] max-sm:h-12 max-sm:w-12">
-            {displayedAvatarUrl ? (
-              <Image
-                src={displayedAvatarUrl}
-                alt=""
-                fill
-                sizes="56px"
-                unoptimized
-                className="rounded-full object-cover"
-              />
-            ) : (
-              <CircleUserRound className="h-13 w-13 fill-[#bfc6c9] text-white" />
-            )}
-          </span>
-          <span className="text-base max-md:hidden">Hi | User</span>
+          <span className="text-[15px]">Hi | {callingName}</span>
           <ChevronDown size={14} />
         </button>
 
         {menuOpen && (
           <div
             role="menu"
-            className="absolute right-0 top-14.5 z-20 w-48 rounded border border-gray-200 bg-white py-1 text-gray-800 shadow-lg"
+            className="absolute -left-20 top-full z-20 min-w-40 rounded border border-gray-200 bg-white py-2 text-gray-800 shadow-lg"
           >
             <Link
               href="/dashboard/change-password"
               role="menuitem"
               onClick={() => setMenuOpen(false)}
-              className="block w-full px-7 py-1.5 text-left text-lg hover:bg-gray-50"
+              className="block w-full px-6 py-1.5 text-left text-base hover:bg-gray-100"
             >
               Change password
             </Link>
@@ -190,121 +105,21 @@ export default function Navbar({ avatarUrl }: NavbarProps) {
               href="/dashboard/edit-profile"
               role="menuitem"
               onClick={() => setMenuOpen(false)}
-              className="block w-full px-7 py-1.5 text-left text-lg hover:bg-gray-50"
+              className="block w-full px-6 py-1.5 text-left text-base hover:bg-gray-100"
             >
               Edit my profile
             </Link>
-            <button
-              type="button"
+            <Link
+              href="/login"
               role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
-                setIsPhotoViewerOpen(true);
-              }}
-              className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-100"
-            >
-              View photo
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => avatarInputRef.current?.click()}
-              className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-100"
-            >
-              Change photo
-            </button>
-            {avatarError && (
-              <p role="status" className="px-4 py-2 text-xs text-red-700">
-                {avatarError}
-              </p>
-            )}
-            <button
-              type="button"
-              role="menuitem"
-              onClick={logout}
-              className="block w-full px-7 py-1.5 text-left text-lg hover:bg-red-50 hover:text-[#7d1416]"
+              onClick={() => setMenuOpen(false)}
+              className="block w-full px-6 py-1.5 text-left text-base hover:bg-gray-100"
             >
               Logout
-            </button>
+            </Link>
           </div>
         )}
       </div>
-
-      <input
-        ref={avatarInputRef}
-        type="file"
-        accept="image/*"
-        onChange={handleAvatarChange}
-        className="hidden"
-        aria-label="Choose profile photo"
-      />
-
-      {isPhotoViewerOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setIsPhotoViewerOpen(false);
-            }
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="profile-photo-title"
-            className="w-full max-w-sm rounded-lg bg-white p-5 text-gray-800 shadow-xl"
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <h2 id="profile-photo-title" className="text-base font-semibold">
-                Profile photo
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsPhotoViewerOpen(false)}
-                aria-label="Close photo preview"
-                className="rounded px-2 py-1 text-xl leading-none text-gray-500 hover:bg-gray-100"
-              >
-                &times;
-              </button>
-            </div>
-
-            <div className="relative mx-auto h-64 w-64 max-w-full overflow-hidden rounded-full border border-gray-200 bg-[#e8e8e8]">
-              {displayedAvatarUrl ? (
-                <Image
-                  src={displayedAvatarUrl}
-                  alt="Profile photo"
-                  fill
-                  sizes="256px"
-                  unoptimized
-                  className="object-cover"
-                />
-              ) : (
-                <CircleUserRound className="h-full w-full fill-[#bfc6c9] text-white" />
-              )}
-            </div>
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setIsPhotoViewerOpen(false)}
-                className="rounded border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  avatarInputRef.current?.click();
-                  setIsPhotoViewerOpen(false);
-                }}
-                className="rounded bg-[#7d1416] px-4 py-2 text-sm text-white hover:bg-[#6f1012]"
-              >
-                Change photo
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
     </header>
   );
 }
