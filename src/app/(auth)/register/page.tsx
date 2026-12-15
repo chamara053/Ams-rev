@@ -1,9 +1,5 @@
-import RegisterCard from "@/components/auth/RegisterCard";
+import RegisterEmployee from "@/components/auth/RegisterEmployee";
 
 export default function RegisterPage() {
-  return (
-    <div className="flex justify-center">
-      <RegisterCard />
-    </div>
-  );
+  return <RegisterEmployee />;
 }
