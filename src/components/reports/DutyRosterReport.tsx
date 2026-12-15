@@ -3,15 +3,20 @@
 // Replica of /AMSCEB/Report/rosterdutyreport.
 // View stays disabled until the location dropdown has been opened once (that selects the
 // user's own location). Only designation "2" can change the location.
+import { amsErrorText } from "@/services/ams/client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getReportsApi } from "@/services/reports/reportsApi";
 import type { ReportSessionUser } from "@/types/reports";
-import { lastDayOfMonth, pad2, parseMonthYear, toYmdSlash } from "@/lib/reports/dates";
-import BootstrapSelect, { type SelectOption } from "./legacy/BootstrapSelect";
-import MonthPicker from "./legacy/MonthPicker";
-import { useAjax, useSweetAlert } from "./legacy/LegacyRuntime";
+import { parseMonthYear } from "@/lib/dates";
+import BootstrapSelect, { type SelectOption } from "@/components/legacy/BootstrapSelect";
+import MonthPicker from "@/components/legacy/MonthPicker";
+import { useAjax, useSweetAlert } from "@/components/legacy/LegacyRuntime";
+import ServerHtml from "@/components/legacy/ServerHtml";
+import { monthRange } from "./reportPage";
+import { useReportMonth } from "./useReportFilters";
 
-// Copied as-is from the original page.
+// From the original page, plus the min-content width: the original prints a copy of #print placed
+// inside #print, which leaves the copy as narrow as its content allows.
 const PAGE_STYLE = `
     @page {
         size: A4 landscape;
@@ -40,6 +45,7 @@ const PAGE_STYLE = `
             position: absolute;
             left: 0;
             top: 0;
+            width: min-content;
         }
 
         #tableRosterDetails {
@@ -107,7 +113,7 @@ export default function DutyRosterReport() {
   const [session, setSession] = useState<ReportSessionUser | null>(null);
   const [users, setUsers] = useState<SelectOption[]>([]);
   const [employee, setEmployee] = useState<string | null>(null);
-  const [month, setMonth] = useState("");
+  const [month, setMonth] = useReportMonth();
   const [locations, setLocations] = useState<SelectOption[]>([]);
   const [location, setLocation] = useState<string | null>(null);
   const [locationLocked, setLocationLocked] = useState(false);
@@ -119,25 +125,20 @@ export default function DutyRosterReport() {
 
   useEffect(() => {
     let cancelled = false;
-    const d = new Date();
-    const t = setTimeout(() => setMonth(`${pad2(d.getMonth() + 1)}/${d.getFullYear()}`), 0);
     api.getSessionUser().then((s) => !cancelled && setSession(s));
     // The original selects each user in turn, so the last one ends up selected.
-    ajax(api.loadUserData())
-      .then(async (result) => {
-        if (cancelled) return;
-        if (result.isSuccess) {
-          const list = result.dataBundle;
-          setUsers(list.map((u) => ({ value: u.USERNAME, text: `${u.USERNAME}-${u.CALLING_NAME}`, subtext: u.DESIGNATION })));
-          if (list.length > 0) setEmployee(list[list.length - 1].USERNAME);
-        } else {
-          await sweetAlert({ title: "Error !", text: `${result.errorMessage} ${result.errorShow}`, type: "error" });
-        }
-      })
-      .catch((e) => window.alert(String(e)));
+    ajax(api.loadUserData()).then(async (result) => {
+      if (cancelled) return;
+      if (!result.isSuccess) {
+        await sweetAlert({ title: "Error !", text: amsErrorText(result), type: "error" });
+        return;
+      }
+      const list = result.dataBundle;
+      setUsers(list.map((u) => ({ value: u.USERNAME, text: `${u.USERNAME}-${u.CALLING_NAME}`, subtext: u.DESIGNATION })));
+      if (list.length > 0) setEmployee(list[list.length - 1].USERNAME);
+    });
     return () => {
       cancelled = true;
-      clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -158,10 +159,8 @@ export default function DutyRosterReport() {
         }
         if (own.designationId !== "2") setLocationLocked(true);
       } else {
-        await sweetAlert({ title: "Error !", text: `${result.errorMessage} ${result.errorShow}`, type: "error" });
+        await sweetAlert({ title: "Error !", text: amsErrorText(result), type: "error" });
       }
-    } catch (e) {
-      window.alert(String(e));
     } finally {
       loadingLocations.current = false;
     }
@@ -174,25 +173,21 @@ export default function DutyRosterReport() {
 
   const view = async () => {
     const date = parseMonthYear(month);
-    if (date) {
-      const sDate = toYmdSlash(new Date(date.getFullYear(), date.getMonth(), 1));
-      const eDate = toYmdSlash(lastDayOfMonth(date.getFullYear(), date.getMonth()));
-      setReportName(`${date.getFullYear()}- Duty Roster - ${date.toLocaleString("default", { month: "long" })}`);
-      // The original enables Print without waiting for the response.
-      setPrintDisabled(false);
-      try {
-        const result = await ajax(
-          api.rosterDataRequested({ employeeNumber: employee ?? "", startDate: sDate, endDate: eDate, location: location ?? "" }),
-        );
-        if (result.isSuccess) {
-          setRosterHtml(result.dataBundle.tableData);
-        } else {
-          await sweetAlert({ title: "Error", text: `${result.errorMessage} ${result.errorShow}`, type: "error" });
-        }
-      } catch (e) {
-        window.alert(String(e));
-      }
-    }
+    const range = monthRange(month);
+    if (!date || !range) return;
+    setReportName(`${date.getFullYear()}- Duty Roster - ${date.toLocaleString("default", { month: "long" })}`);
+    // The original enables Print without waiting for the response.
+    setPrintDisabled(false);
+    const result = await ajax(
+      api.rosterDataRequested({
+        employeeNumber: employee ?? "",
+        startDate: range.start,
+        endDate: range.end,
+        location: location ?? "",
+      }),
+    );
+    if (result.isSuccess) setRosterHtml(result.dataBundle.tableData);
+    else await sweetAlert({ title: "Error", text: amsErrorText(result), type: "error" });
   };
 
   return (
@@ -301,7 +296,7 @@ export default function DutyRosterReport() {
             <div className="row">
               <div className="col-md-12 pad-dash">
                 <div className="row mar-dash">
-                  <div className="col-md-12  card-sec-report" id="rosterData" dangerouslySetInnerHTML={{ __html: rosterHtml }} />
+                  <ServerHtml className="col-md-12  card-sec-report" id="rosterData" html={rosterHtml} />
                 </div>
               </div>
             </div>
