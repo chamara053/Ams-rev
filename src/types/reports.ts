@@ -1,13 +1,6 @@
 // Shapes match the original AMS endpoints, including field casing and the HTML string fields.
 
-/** Response envelope used by every AMS endpoint. */
-export interface AmsResult<T> {
-  isSuccess: boolean;
-  errorShow: string | null;
-  errorMessage: string | null;
-  exceptionDetail: string | null;
-  dataBundle: T;
-}
+export type { AmsResult } from "./ams";
 
 export interface ReportUser {
   USERNAME: string;
@@ -122,6 +115,114 @@ export interface OverTimeBundle {
   bottomDetails: string;
   /** Not sent by the original server for this report. */
   userHtml?: string;
+}
+
+// Over Time Report (all, skilled, NVQ and casual employees) and Trainee Report
+
+export interface ReportDesignationType {
+  DESIGNATION_TYPE_ID: string;
+  DESIGNATION_TYPE: string;
+}
+
+export interface ReportDesignation {
+  DESIGNATION_ID: string;
+  DESIGNATION: string;
+}
+
+export type OverTimeMargin = "lessthan80" | "morethan80";
+
+/** One employee's month; the same shape serves the all employees and casual reports. */
+export interface EmployeeOverTimeRow {
+  serialNumber: string;
+  name: string;
+  designation: string;
+  serviceNumber: string;
+  totalHrs: string;
+  normalHPay: string;
+  normalOT: string;
+  sundayHPay: string;
+  sundayOT: string;
+  declaredHPay: string;
+  declaredOT: string;
+  holidayHPay: string;
+  holidayOT: string;
+  publicHPay: string;
+  publicOT: string;
+  billNo: string;
+  workingDays: string;
+}
+
+export interface TraineePaymentRow {
+  serialNumber: string;
+  serviceNumber: string;
+  name: string;
+  workingDays: string;
+  dailyPayment: string;
+  totalPayment: string;
+  signature: string;
+}
+
+export interface EmployeeReportBundle<Row> {
+  tableData: Row[];
+  /** Total and approval rows as HTML, inserted after <tbody>. */
+  tableSumData: string;
+  /** Report heading as HTML. */
+  userHtml: string;
+}
+
+export interface NvqOverTimeBundle {
+  /** The whole table as HTML, one column for each employee. */
+  tableData: string;
+  /** The approval table as HTML. */
+  tableSumData: string;
+  userHtml: string;
+}
+
+export interface AllEmployeesOverTimeRequest {
+  /** yyyy/mm/dd, first day of the selected month */
+  StartDate: string;
+  overTimeMargin: OverTimeMargin;
+  designationList: string[];
+}
+
+export interface TraineePaymentRequest {
+  StartDate: string;
+  /** yyyy/mm/dd, last day of the selected month */
+  EndDate: string;
+  locationId: string[];
+}
+
+export interface CasualOverTimeRequest extends TraineePaymentRequest {
+  overTimeMargin: OverTimeMargin;
+}
+
+export interface NvqOverTimeRequest extends CasualOverTimeRequest {
+  /** The selected locations' names, run together. */
+  locationName: string;
+}
+
+// Time Card Status
+
+export interface TimeCardStatusRequest {
+  designationIdList: string[];
+  /** yyyy/mm/dd, always the 1st or 16th */
+  startDate: string;
+  statusList: string[];
+}
+
+export interface TimeCardStatusRow {
+  /** Empty when no time card was submitted. */
+  TIMECARD_BASIC_ID: string;
+  COUNT: string;
+  /** "12345-Name" */
+  EMPLOYEE_NUMBER: string;
+  DURATION: string;
+  LOCATION: string;
+  DESIGNATION: string;
+  STATUS: string;
+  /** A pencil icon for completed time cards, otherwise empty. */
+  ACTION: string;
+  BACKGROUND_CSS: string;
 }
 
 export interface ReportSessionUser {

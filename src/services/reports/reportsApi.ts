@@ -1,26 +1,31 @@
-/**
- * Data access for the Reports pages.
- *
- * Set NEXT_PUBLIC_AMS_API_BASE_URL (e.g. "/AMSCEB" behind a same-origin proxy) to call
- * the original AMS endpoints; otherwise the mock is used. The original server uses
- * its own session cookie, so requests must come from the same origin or a proxy.
- */
+// Data access for the Reports pages, through the AMS gateway.
 import type {
+  AllEmployeesOverTimeRequest,
   AmsResult,
+  CasualOverTimeRequest,
   DutyRosterBundle,
   DutyRosterRequest,
+  EmployeeOverTimeRow,
+  EmployeeReportBundle,
+  NvqOverTimeBundle,
+  NvqOverTimeRequest,
   OverTimeBundle,
   OverTimeRequest,
+  ReportDesignation,
+  ReportDesignationType,
   ReportLocation,
   ReportSessionUser,
   ReportUser,
+  TimeCardStatusRequest,
+  TimeCardStatusRow,
+  TraineePaymentRequest,
+  TraineePaymentRow,
   WeeklyTimeCardBundle,
   WeeklyTimeCardRequest,
 } from "@/types/reports";
-import { MockReportsApi } from "./mockReportsApi";
+import { amsPost, fetchSessionUser } from "@/services/ams/client";
 
 export interface ReportsApi {
-  /** Rendered server-side on the original; there is no endpoint for it. */
   getSessionUser(): Promise<ReportSessionUser>;
   /** Weekly Time Card employee list. */
   usersRequested(): Promise<AmsResult<ReportUser[]>>;
@@ -30,64 +35,44 @@ export interface ReportsApi {
   weeklyDataRequested(req: WeeklyTimeCardRequest): Promise<AmsResult<WeeklyTimeCardBundle>>;
   rosterDataRequested(req: DutyRosterRequest): Promise<AmsResult<DutyRosterBundle>>;
   otDataRequested(req: OverTimeRequest): Promise<AmsResult<OverTimeBundle>>;
+  designationTypes(): Promise<AmsResult<ReportDesignationType[]>>;
+  /** The designations of one type. */
+  designationsOfType(designationTypeId: string | null): Promise<AmsResult<ReportDesignation[]>>;
+  /** The designations of several types together. */
+  designationsOfTypes(designationTypeIdList: string[]): Promise<AmsResult<ReportDesignation[]>>;
+  usersOfDesignation(designationId: string | null): Promise<AmsResult<ReportUser[]>>;
+  allEmployeesOverTime(req: AllEmployeesOverTimeRequest): Promise<AmsResult<EmployeeReportBundle<EmployeeOverTimeRow>>>;
+  skilledEmployeeOverTime(req: OverTimeRequest): Promise<AmsResult<OverTimeBundle>>;
+  nvqEmployeesOverTime(req: NvqOverTimeRequest): Promise<AmsResult<NvqOverTimeBundle>>;
+  casualEmployeesOverTime(req: CasualOverTimeRequest): Promise<AmsResult<EmployeeReportBundle<EmployeeOverTimeRow>>>;
+  traineePayments(req: TraineePaymentRequest): Promise<AmsResult<EmployeeReportBundle<TraineePaymentRow>>>;
+  timeCardStatus(req: TimeCardStatusRequest): Promise<AmsResult<TimeCardStatusRow[]>>;
 }
 
-export class HttpReportsApi implements ReportsApi {
-  constructor(private readonly baseUrl: string) {}
-
-  private async post<T>(path: string, body: unknown): Promise<T> {
-    const response = await fetch(`${this.baseUrl}${path}`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) {
-      throw new Error(`${response.status} ${response.statusText}`);
-    }
-    return (await response.json()) as T;
-  }
-
-  async getSessionUser(): Promise<ReportSessionUser> {
-    // TODO: read these from the shared auth/session once it exposes them.
-    return {
-      callingName: process.env.NEXT_PUBLIC_AMS_CALLING_NAME ?? "User",
-      locationId: process.env.NEXT_PUBLIC_AMS_LOCATION_ID ?? "1",
-      designationId: process.env.NEXT_PUBLIC_AMS_DESIGNATION_ID ?? "",
-    };
-  }
-
-  usersRequested() {
-    return this.post<AmsResult<ReportUser[]>>("/Process/UsersRequested", {});
-  }
-
-  loadUserData() {
-    return this.post<AmsResult<ReportUser[]>>("/Process/LoadUserData", {});
-  }
-
-  loadLocations() {
-    return this.post<AmsResult<ReportLocation[]>>("/Process/LoadLocations", {});
-  }
-
-  weeklyDataRequested(req: WeeklyTimeCardRequest) {
-    return this.post<AmsResult<WeeklyTimeCardBundle>>("/Report/WeeklyDataRequested", req);
-  }
-
-  rosterDataRequested(req: DutyRosterRequest) {
-    return this.post<AmsResult<DutyRosterBundle>>("/Report/RosterDataRequested", req);
-  }
-
-  otDataRequested(req: OverTimeRequest) {
-    return this.post<AmsResult<OverTimeBundle>>("/Report/OTDataRequested", req);
-  }
-}
-
-let instance: ReportsApi | null = null;
+const reportsApi: ReportsApi = {
+  async getSessionUser() {
+    const user = await fetchSessionUser();
+    return { callingName: user.callingName, locationId: user.locationId, designationId: user.designationId };
+  },
+  usersRequested: () => amsPost<ReportUser[]>("Process/UsersRequested"),
+  loadUserData: () => amsPost<ReportUser[]>("Process/LoadUserData"),
+  loadLocations: () => amsPost<ReportLocation[]>("Process/LoadLocations"),
+  weeklyDataRequested: (req) => amsPost<WeeklyTimeCardBundle>("Report/WeeklyDataRequested", req),
+  rosterDataRequested: (req) => amsPost<DutyRosterBundle>("Report/RosterDataRequested", req),
+  otDataRequested: (req) => amsPost<OverTimeBundle>("Report/OTDataRequested", req),
+  designationTypes: () => amsPost("Configuration/GetAllDesignationsTypes"),
+  designationsOfType: (designationTypeId) => amsPost("Configuration/GetAllDesignations", { designationTypeId }),
+  designationsOfTypes: (designationTypeIdList) =>
+    amsPost("Configuration/AllDesignationsRequested", { designationTypeIdList }),
+  usersOfDesignation: (designationId) => amsPost("Configuration/GetAllUersForDesignationId", { designationId }),
+  allEmployeesOverTime: (req) => amsPost("Report/OTDataRequestedForAllEmployees", req),
+  skilledEmployeeOverTime: (req) => amsPost("Report/OTDataRequestedForDesignation", req),
+  nvqEmployeesOverTime: (req) => amsPost("Report/OTDataRequestedForNVQEmployees", req),
+  casualEmployeesOverTime: (req) => amsPost("Report/OTDataRequestedForCasualEmployees", req),
+  traineePayments: (req) => amsPost("Report/PaymentRequestedForTraineeEmployees", req),
+  timeCardStatus: (req) => amsPost("Report/TimecardStatusReportRequested", req),
+};
 
 export function getReportsApi(): ReportsApi {
-  if (!instance) {
-    const base = process.env.NEXT_PUBLIC_AMS_API_BASE_URL;
-    instance = base ? new HttpReportsApi(base.replace(/\/$/, "")) : new MockReportsApi();
-  }
-  return instance;
+  return reportsApi;
 }

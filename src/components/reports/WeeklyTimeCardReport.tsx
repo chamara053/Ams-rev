@@ -2,16 +2,19 @@
 
 // Replica of /AMSCEB/Report/weeklytimecardreport.
 // Employees load the first time the dropdown opens, and "Start" only allows the 1st or 16th.
+import { amsErrorText } from "@/services/ams/client";
 import { useEffect, useRef, useState } from "react";
 import { getReportsApi } from "@/services/reports/reportsApi";
 import type { WeeklyTimeCardRow, WeeklyTimeCardSignatures } from "@/types/reports";
-import { toYmdDash } from "@/lib/reports/dates";
-import BootstrapSelect, { type SelectOption } from "./legacy/BootstrapSelect";
-import BootstrapDatepicker from "./legacy/BootstrapDatepicker";
-import { useAjax, useSweetAlert } from "./legacy/LegacyRuntime";
-import { DT_TABLE_CLASS, dtRowClass, useRowsAfterTbody } from "./legacy/dataTable";
+import { toYmdDash } from "@/lib/dates";
+import BootstrapSelect, { type SelectOption } from "@/components/legacy/BootstrapSelect";
+import BootstrapDatepicker from "@/components/legacy/BootstrapDatepicker";
+import { useAjax, useSweetAlert } from "@/components/legacy/LegacyRuntime";
+import ServerHtml from "@/components/legacy/ServerHtml";
+import ReportTable, { type ReportColumn, type ReportHeaderCell, type ReportTableData } from "./ReportTable";
 
-// Copied as-is from the original page.
+// From the original page, plus the min-content width: the original prints a copy of #print placed
+// inside #print, which leaves the copy as narrow as its content allows.
 const PAGE_STYLE = `
     .landscape-page {
         page: orientation-landscape;
@@ -55,6 +58,7 @@ const PAGE_STYLE = `
             position: absolute;
             left: 0;
             top: 0;
+            width: min-content;
         }
 
         #tableMain, #reasonTable, #verifyTable {
@@ -72,37 +76,78 @@ const PAGE_STYLE = `
     }
 `;
 
-const RIGHT_ALIGNED: (keyof WeeklyTimeCardRow)[] = [
-  "inTime",
-  "outTime",
-  "duration",
-  "normalHPay",
-  "normalOT",
-  "sundayHPay",
-  "sundayOT",
-  "holidayHPay",
-  "holidayOT",
-  "declaredHPay",
-  "declaredOT",
+const HEADER: ReportHeaderCell[][] = [
+  [
+    { text: "DATE", rowSpan: 2 },
+    { text: "JOB NO & CATEGORY", rowSpan: 2, className: "width-95" },
+    { text: "WORKING TIME", colSpan: 2 },
+    { text: "ACTUAL WORKING HOURS", rowSpan: 2 },
+    { text: "NORMAL", colSpan: 2 },
+    { text: "SUNDAY", colSpan: 2 },
+    { text: "HOLIDAY", colSpan: 2 },
+    { text: "DECLARED HOLIDAY", colSpan: 2 },
+    { text: "UNALLOCATED TIME", colSpan: 5 },
+    { text: "REMARKS", rowSpan: 2 },
+  ],
+  [
+    { text: "IN TIME" },
+    { text: "OUT TIME" },
+    { text: "H / PAY" },
+    { text: "OT" },
+    { text: "H / PAY" },
+    { text: "OT" },
+    { text: "H / PAY" },
+    { text: "OT" },
+    { text: "H / PAY" },
+    { text: "OT" },
+    { text: "A" },
+    { text: "B" },
+    { text: "C" },
+    { text: "D" },
+    { text: "E" },
+  ],
 ];
-const PLAIN_AFTER: (keyof WeeklyTimeCardRow)[] = ["A", "B", "C", "D", "E", "Remarks"];
+
+const COLUMNS: ReportColumn<WeeklyTimeCardRow>[] = [
+  { data: "date" },
+  { data: "job" },
+  { data: "inTime", className: "text-right" },
+  { data: "outTime", className: "text-right" },
+  { data: "duration", className: "text-right" },
+  { data: "normalHPay", className: "text-right" },
+  { data: "normalOT", className: "text-right" },
+  { data: "sundayHPay", className: "text-right" },
+  { data: "sundayOT", className: "text-right" },
+  { data: "holidayHPay", className: "text-right" },
+  { data: "holidayOT", className: "text-right" },
+  { data: "declaredHPay", className: "text-right" },
+  { data: "declaredOT", className: "text-right" },
+  { data: "A" },
+  { data: "B" },
+  { data: "C" },
+  { data: "D" },
+  { data: "E" },
+  { data: "Remarks" },
+];
 
 type SignatureKey = keyof WeeklyTimeCardSignatures;
 const EMPTY_SIGNATURES: Record<SignatureKey, string | null> = { LC: null, ES: null, EE: null, AC: null };
+
+const SIGNATURE_SIZE = { width: 80, height: 60, aspectRatio: "auto 80 / 60" };
 
 function SignatureCell({ id, src }: { id: string; src: string | null }) {
   return (
     <td className="text-left" style={{ border: "hidden" }} id={id}>
       {src !== null && (
-        // The original always adds an 80x60 image, even with an empty source.
+        // The original adds an 80x60 image even without a signature. React drops an empty src, and
+        // without one the space disappears when printing, so it's set on the element. The size is
+        // a style because the .ams-legacy reset cancels width and height attributes.
         // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
-        <img width={80} height={60} style={{ width: 80, height: 60 }} src={src || undefined} />
+        <img key={src} style={SIGNATURE_SIZE} ref={(img) => img?.setAttribute("src", src)} />
       )}
     </td>
   );
 }
-
-const html = (value: string | null | undefined) => ({ __html: value ?? "" });
 
 export default function WeeklyTimeCardReport() {
   const api = getReportsApi();
@@ -112,15 +157,11 @@ export default function WeeklyTimeCardReport() {
   const [users, setUsers] = useState<SelectOption[]>([]);
   const [employee, setEmployee] = useState<string | null>(null);
   const [startDate, setStartDate] = useState("");
-  const [rows, setRows] = useState<WeeklyTimeCardRow[] | null>(null);
-  const [lastRowHtml, setLastRowHtml] = useState<string | null>(null);
+  const [table, setTable] = useState<ReportTableData<WeeklyTimeCardRow> | null>(null);
   const [userHtml, setUserHtml] = useState("");
   const [signatures, setSignatures] = useState(EMPTY_SIGNATURES);
   const [today, setToday] = useState("");
-  const tableRef = useRef<HTMLTableElement>(null);
   const loadingUsers = useRef(false);
-
-  useRowsAfterTbody(tableRef, lastRowHtml);
 
   useEffect(() => {
     // The original renders this date on the server.
@@ -139,10 +180,8 @@ export default function WeeklyTimeCardReport() {
         // Same as the native select: the first option gets selected.
         if (options.length > 0) setEmployee((cur) => cur ?? options[0].value);
       } else {
-        await sweetAlert({ title: "Error !", text: `${result.errorMessage} ${result.errorShow}`, type: "error" });
+        await sweetAlert({ title: "Error !", text: amsErrorText(result), type: "error" });
       }
-    } catch (e) {
-      window.alert(String(e));
     } finally {
       loadingUsers.current = false;
     }
@@ -157,93 +196,23 @@ export default function WeeklyTimeCardReport() {
       await sweetAlert({ title: "Error", text: "Please select a Date", type: "error" });
       return;
     }
-    try {
-      const result = await ajax(api.weeklyDataRequested({ employeeNumber: employee, StartDate: startDate }));
-      if (result.isSuccess) {
-        const data = result.dataBundle;
-        setRows(data.tableData);
-        setLastRowHtml(data.lastRowHtml);
-        setUserHtml(data.userHtml);
-        // "AA" means no signature.
-        setSignatures((prev) => {
-          const next = { ...prev };
-          (Object.keys(EMPTY_SIGNATURES) as SignatureKey[]).forEach((k) => {
-            if (data.signatureData[k] !== "AA") next[k] = data.signatureData[k];
-          });
-          return next;
-        });
-      } else {
-        await sweetAlert({ title: "Error", text: `${result.errorMessage} ${result.errorShow}`, type: "error" });
-      }
-    } catch (e) {
-      window.alert(String(e));
+    const result = await ajax(api.weeklyDataRequested({ employeeNumber: employee, StartDate: startDate }));
+    if (!result.isSuccess) {
+      await sweetAlert({ title: "Error", text: amsErrorText(result), type: "error" });
+      return;
     }
+    const data = result.dataBundle;
+    setTable({ rows: data.tableData, sumHtml: data.lastRowHtml });
+    setUserHtml(data.userHtml);
+    // "AA" means no signature; the cell then keeps what it last showed.
+    setSignatures((prev) => {
+      const next = { ...prev };
+      (Object.keys(EMPTY_SIGNATURES) as SignatureKey[]).forEach((k) => {
+        if (data.signatureData[k] !== "AA") next[k] = data.signatureData[k];
+      });
+      return next;
+    });
   };
-
-  const initialised = rows !== null;
-  const th = (extra = "") => `text-center${extra}${initialised ? " sorting_disabled" : ""}`;
-
-  const table = (
-    <table
-      ref={tableRef}
-      id="tableMain"
-      className={`table table-bordered zero-padding-table table-responsive w-100${initialised ? ` ${DT_TABLE_CLASS}` : ""}`}
-      role={initialised ? "grid" : undefined}
-    >
-      <thead>
-        <tr role={initialised ? "row" : undefined}>
-          <th className={th()} rowSpan={2}>DATE</th>
-          <th className={th(" width-95")} rowSpan={2}>JOB NO &amp; CATEGORY</th>
-          <th className="text-center" colSpan={2}>WORKING TIME</th>
-          <th className={th()} rowSpan={2}>ACTUAL WORKING HOURS</th>
-          <th className="text-center" colSpan={2}>NORMAL</th>
-          <th className="text-center" colSpan={2}>SUNDAY</th>
-          <th className="text-center" colSpan={2}>HOLIDAY</th>
-          <th className="text-center" colSpan={2}>DECLARED HOLIDAY</th>
-          <th className="text-center" colSpan={5}>UNALLOCATED TIME</th>
-          <th className={th()} rowSpan={2}>REMARKS</th>
-        </tr>
-        <tr role={initialised ? "row" : undefined}>
-          <th className={th()}>IN TIME</th>
-          <th className={th()}>OUT TIME</th>
-          <th className={th()}>H / PAY</th>
-          <th className={th()}>OT</th>
-          <th className={th()}>H / PAY</th>
-          <th className={th()}>OT</th>
-          <th className={th()}>H / PAY</th>
-          <th className={th()}>OT</th>
-          <th className={th()}>H / PAY</th>
-          <th className={th()}>OT</th>
-          <th className={th()}>A</th>
-          <th className={th()}>B</th>
-          <th className={th()}>C</th>
-          <th className={th()}>D</th>
-          <th className={th()}>E</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows?.length === 0 && (
-          <tr className="odd">
-            <td valign="top" colSpan={19} className="dataTables_empty">
-              No data available in table
-            </td>
-          </tr>
-        )}
-        {rows?.map((r, i) => (
-          <tr key={`${r.date}-${i}`} role="row" className={[dtRowClass(i), r.backgroundCss || ""].join(" ").trim()}>
-            <td dangerouslySetInnerHTML={html(r.date)} />
-            <td dangerouslySetInnerHTML={html(r.job)} />
-            {RIGHT_ALIGNED.map((k) => (
-              <td key={k} className="text-right" dangerouslySetInnerHTML={html(r[k] as string)} />
-            ))}
-            {PLAIN_AFTER.map((k) => (
-              <td key={k} dangerouslySetInnerHTML={html(r[k] as string)} />
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
 
   return (
     <div className="row">
@@ -318,7 +287,7 @@ export default function WeeklyTimeCardReport() {
                           </div>
                         </div>
                       </div>
-                      <div id="divUser" dangerouslySetInnerHTML={html(userHtml)} />
+                      <ServerHtml id="divUser" html={userHtml} />
                     </div>
                   </div>
                 </div>
@@ -331,13 +300,13 @@ export default function WeeklyTimeCardReport() {
                 <div className="col-md-12 pad-dash">
                   <div className="row">
                     <div className="col-md-12 dash-inner main-nav-border landscape-page">
-                      {initialised ? (
-                        <div id="tableMain_wrapper" className="dataTables_wrapper no-footer">
-                          {table}
-                        </div>
-                      ) : (
-                        table
-                      )}
+                      <ReportTable
+                        className="table table-bordered zero-padding-table table-responsive w-100"
+                        header={HEADER}
+                        columns={COLUMNS}
+                        data={table}
+                        rowClass={(row) => row.backgroundCss}
+                      />
                     </div>
                   </div>
                 </div>
