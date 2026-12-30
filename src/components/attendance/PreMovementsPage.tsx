@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import AmsUnavailable from "@/components/layout/AmsUnavailable";
 import { loadPageFields } from "@/services/ams/pageFields";
 import PreMovements from "./PreMovements";
 
@@ -12,6 +13,7 @@ export default async function PreMovementsPage({ bulk }: { bulk: boolean }) {
     USER_INPUTS,
   );
   if (outcome.kind === "expired") redirect("/api/auth/logout");
+  if (outcome.kind === "failed") return <AmsUnavailable failure={outcome.failure} />;
   const f = outcome.fields;
   return (
     <PreMovements

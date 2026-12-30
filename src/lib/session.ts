@@ -7,12 +7,25 @@ import type { SessionUser } from "@/types/ams";
 export const SESSION_COOKIE = "ams_session";
 export const USER_COOKIE = "ams_user";
 
+// Browsers drop Secure cookies on plain HTTP (except on localhost), so nobody could stay signed in
+// on a server without HTTPS. AMS_ALLOW_HTTP_COOKIES=true allows that case; it is off by default
+// because the session then crosses the network unencrypted.
+const secureCookies = process.env.NODE_ENV === "production" && process.env.AMS_ALLOW_HTTP_COOKIES !== "true";
+
 export const sessionCookieOptions = {
   httpOnly: true,
   sameSite: "lax" as const,
-  secure: process.env.NODE_ENV === "production",
+  secure: secureCookies,
   path: "/",
 };
+
+/**
+ * Sends the browser to the login page. The address is relative on purpose: `next start` reports
+ * request.url as localhost, so an address built from it would leave the server the user is on.
+ */
+export function redirectToLogin(): Response {
+  return new Response(null, { status: 303, headers: { Location: "/login" } });
+}
 
 /** The AMS cookies ("name=value; name=value") saved at sign-in, or null when signed out. */
 export async function getAmsCookieJar(): Promise<string | null> {

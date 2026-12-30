@@ -1,5 +1,5 @@
 import "server-only";
-import { callAms } from "@/services/ams/server";
+import { readAmsPage, type AmsPageOutcome } from "@/services/ams/server";
 import { getAmsCookieJar } from "@/lib/session";
 
 // The original dashboard (Main/categoryselect) is built on the server from the signed-in user's
@@ -19,7 +19,7 @@ export interface DashboardCard {
   tiles: DashboardTile[];
 }
 
-export type DashboardOutcome = { kind: "ok"; cards: DashboardCard[] } | { kind: "expired" };
+export type DashboardOutcome = { kind: "ok"; cards: DashboardCard[] } | Exclude<AmsPageOutcome, { kind: "ok" }>;
 
 const decode = (text: string) =>
   text
@@ -48,9 +48,6 @@ export async function loadDashboard(): Promise<DashboardOutcome> {
   const jar = await getAmsCookieJar();
   if (!jar) return { kind: "expired" };
   // The browser opens this page straight after signing in, from the login page.
-  const page = await callAms({ method: "GET", path: "Main/categoryselect", page: "", cookieJar: jar, expectJson: false });
-  if (page.kind !== "ok" || !page.response.ok) return { kind: "expired" };
-  const html = await page.response.text();
-  if (html.includes('id="buttonLogin"')) return { kind: "expired" };
-  return { kind: "ok", cards: parseDashboard(html) };
+  const page = await readAmsPage({ path: "Main/categoryselect", page: "", cookieJar: jar });
+  return page.kind === "ok" ? { kind: "ok", cards: parseDashboard(page.html) } : page;
 }

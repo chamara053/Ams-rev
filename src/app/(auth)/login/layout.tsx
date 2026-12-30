@@ -4,7 +4,7 @@ import "@/styles/ams-fonts.css";
 import "@/styles/ams-legacy.css";
 
 export const metadata: Metadata = {
-  title: "CEB AMS",
+  title: "Login | CEB AMS",
   icons: { icon: "/ams/images/fevi.png" },
 };
 

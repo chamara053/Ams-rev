@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fetchSessionUser } from "@/services/ams/client";
+import BackLink from "@/components/layout/BackLink";
 import LegacyRuntime from "@/components/legacy/LegacyRuntime";
 
 const AVATAR_STYLE = `
@@ -123,7 +124,10 @@ export default function AmsShell({ children }: { children: ReactNode }) {
     <LegacyRuntime>
       <AmsHeader />
       <div className="row">
-        <div className="col-md-12 body-height">{children}</div>
+        <div className="col-md-12 body-height">
+          <BackLink />
+          {children}
+        </div>
       </div>
       <div className="row">
         <div className="col-md-12 slt-footer">

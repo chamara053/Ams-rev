@@ -138,10 +138,20 @@ const GET_ACTIONS = [
   "Process/DocumentRequested",
 ] as const;
 
+// The registration page is public, so its lists and its request work without a session.
+const PUBLIC_ACTIONS = [
+  "Main/AllDesignationTypesRequested",
+  "Main/AllDesignationsRequested",
+  "Main/AllLocationsRequested",
+  "Main/AllSupervisorsRequested",
+  "Main/NewUserAccountRequested",
+] as const satisfies readonly AmsAction[];
+
 export type AmsGetAction = (typeof GET_ACTIONS)[number];
 
 const postActions = new Set<string>([...READ_ACTIONS, ...WRITE_ACTIONS, ...UNCONFIRMED_ACTIONS]);
 const getActions = new Set<string>(GET_ACTIONS);
+const publicActions = new Set<string>(PUBLIC_ACTIONS);
 
 export function isPostAction(path: string): path is AmsAction {
   return postActions.has(path);
@@ -151,12 +161,17 @@ export function isGetAction(path: string): path is AmsGetAction {
   return getActions.has(path);
 }
 
+/** Whether AMS answers this action before sign-in. */
+export const isPublicAction = (path: string) => publicActions.has(path);
+
 // MVC matches addresses without regard to case, so the lock does too.
 const lower = (paths: readonly string[]) => new Set(paths.map((p) => p.toLowerCase()));
 const readActions = lower(READ_ACTIONS);
 const lockedActions = lower([...WRITE_ACTIONS, ...UNCONFIRMED_ACTIONS]);
+const writeActions = lower(WRITE_ACTIONS);
 const documentActions = lower(GET_ACTIONS);
 
 export const isReadAction = (path: string) => readActions.has(path.toLowerCase());
 export const isLockedAction = (path: string) => lockedActions.has(path.toLowerCase());
+export const isWriteAction = (path: string) => writeActions.has(path.toLowerCase());
 export const isDocumentAction = (path: string) => documentActions.has(path.toLowerCase());

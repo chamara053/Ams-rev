@@ -12,6 +12,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AmsRequestError, AmsSessionExpiredError } from "@/services/ams/failures";
 import { AmsWriteBlockedError, WRITE_BLOCKED_TEXT, WRITE_BLOCKED_TITLE } from "@/services/ams/writeBlocked";
 
 type TrackFn = <T>(work: Promise<T>) => Promise<T>;
@@ -250,6 +251,8 @@ export default function LegacyRuntime({ children }: { children: ReactNode }) {
   const [alerts, setAlerts] = useState<OpenAlert[]>([]);
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const nextId = useRef(1);
+  const sessionEnded = useRef(false);
+  const failureShown = useRef(false);
 
   const sweetAlert = useCallback<SweetAlertFn>(
     (options) =>
@@ -262,10 +265,34 @@ export default function LegacyRuntime({ children }: { children: ReactNode }) {
 
   const track = useCallback<TrackFn>(
     async (work) => {
+      const page = window.location.pathname;
       setPending((n) => n + 1);
       try {
         return await work;
       } catch (error) {
+        if (error instanceof AmsSessionExpiredError) {
+          // The original's message, then the login page. Said once however many requests failed.
+          if (!sessionEnded.current) {
+            sessionEnded.current = true;
+            void sweetAlert({ title: "Error", text: error.message, type: "error" }).then(() => {
+              // A full page load on purpose: it drops everything the expired session had loaded.
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+              window.location.assign("/api/auth/logout");
+            });
+          }
+          return new Promise<never>(() => {});
+        }
+        if (error instanceof AmsRequestError) {
+          // One message when several requests of a page fail together, and none for a page the user
+          // has already left. The error still goes on, so the page stops and can be tried again.
+          if (!failureShown.current && window.location.pathname === page) {
+            failureShown.current = true;
+            void sweetAlert({ title: error.title, text: error.message, type: "error" }).then(() => {
+              failureShown.current = false;
+            });
+          }
+          throw error;
+        }
         if (!(error instanceof AmsWriteBlockedError)) throw error;
         // Said here, once for every page, because some pages show only their own wording for a
         // failure. The page's own handler must not go on: it would report an AMS error, or

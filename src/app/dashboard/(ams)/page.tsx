@@ -1,8 +1,13 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import AmsUnavailable from "@/components/layout/AmsUnavailable";
 import { loadDashboard } from "@/services/ams/dashboard";
 import { toAppRoute } from "@/lib/routes";
+
+// Absolute, because the layout's template does not reach a page of its own segment.
+export const metadata: Metadata = { title: { absolute: "Dashboard | CEB AMS" } };
 
 // The original Main/categoryselect page. The cards and tiles come from AMS for this user, so
 // they stream in behind Suspense while the frame shows straight away.
@@ -17,6 +22,7 @@ export default function DashboardPage() {
 async function DashboardCards() {
   const outcome = await loadDashboard();
   if (outcome.kind === "expired") redirect("/api/auth/logout");
+  if (outcome.kind === "failed") return <AmsUnavailable failure={outcome.failure} />;
 
   return (
     <div className="row">
