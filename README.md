@@ -12,6 +12,7 @@ This project migrates the original AMS front end (ASP.NET MVC with jQuery) to **
 - [Getting started](#getting-started)
 - [Environment variables](#environment-variables)
 - [Scripts](#scripts)
+- [Deployment](#deployment)
 - [Project structure](#project-structure)
 - [Production write protection](#production-write-protection)
 - [Development guidelines](#development-guidelines)
@@ -66,7 +67,7 @@ Original AMS server (/AMSCEB, unchanged)
 
 ### Requirements
 
-- Node.js 20 or later
+- Node.js 20.9 or later
 - Network access to the AMS server
 
 ### Installation
@@ -77,7 +78,7 @@ cd Ams-rev
 npm install
 ```
 
-Create a `.env.local` file in the project folder (see [Environment variables](#environment-variables)), then start the development server:
+Copy `.env.example` to `.env.local`, set `AMS_BASE_URL` (see [Environment variables](#environment-variables)), then start the development server:
 
 ```bash
 npm run dev
@@ -90,6 +91,8 @@ Open [http://localhost:3000](http://localhost:3000). You will be redirected to t
 | Variable | Required | Description |
 | --- | --- | --- |
 | `AMS_BASE_URL` | Yes | Address of the AMS server, including `/AMSCEB`. Used only on the server. |
+| `AMS_TIMEOUT_SECONDS` | No | Longest wait for an AMS answer. Default 120. Pages and sign-in never wait more than 30. |
+| `AMS_ALLOW_HTTP_COOKIES` | No | Set to `true` **only** when the server has no HTTPS. See [Deployment](#deployment). |
 | `AMS_WRITE_MODE` | No | Set to `approved-test-server` **only** on an approved test environment. |
 | `AMS_TEST_BASE_URL` | No | Must equal `AMS_BASE_URL` for saving to be enabled. |
 
@@ -98,7 +101,7 @@ Open [http://localhost:3000](http://localhost:3000). You will be redirected to t
 AMS_BASE_URL=http://<ams-host>:<port>/AMSCEB
 ```
 
-`.env*` files are ignored by Git.
+`.env*` files are ignored by Git, except `.env.example`, which holds no real values.
 
 ## Scripts
 
@@ -111,6 +114,37 @@ AMS_BASE_URL=http://<ams-host>:<port>/AMSCEB
 | `npx tsc --noEmit` | Type check |
 
 Run the type check, lint and build before every commit.
+
+## Deployment
+
+The application is a Node.js server. It is not a static site and cannot be copied into an IIS folder.
+
+1. Install Node.js 20.9 or later on a server that can reach the AMS server. The build also needs internet access, for Google Fonts.
+2. Copy the project to the server and set the environment variables there, in `.env.local` or in the service settings.
+3. Install and build:
+
+   ```bash
+   npm ci
+   npm run build
+   ```
+
+4. Start it with `npm run start -- -p 3000` and keep it running as a service, so that it restarts with the server.
+5. Put a web server such as IIS or nginx in front of it to provide **HTTPS** and pass requests to the Node.js port. Allow at least 130 seconds for an answer, because long reports are slow. If the application itself must not be reachable from the network, start it with `-H 127.0.0.1`.
+6. Check the result through the real address, not `localhost`: sign in, open a report, use a Back button and log out.
+
+To update, copy the new version, then repeat steps 3 and 4. Keep the previous version so it can be restored.
+
+### HTTPS and sign-in
+
+In production the session cookies are marked `Secure`, and browsers keep such cookies only over HTTPS (or on `localhost`). On a plain HTTP address the login succeeds and the user is sent straight back to the login page.
+
+HTTPS is the correct solution. If the server has none, for example during an internal trial, set `AMS_ALLOW_HTTP_COOKIES=true` and restart. Passwords and sessions then cross the network unencrypted, so use it only on a trusted network and remove it once HTTPS is available.
+
+Enable HSTS on the web server only when every system on that host name uses HTTPS.
+
+### Production writes
+
+Saving stays disabled against the production AMS server whatever the settings are. See [Production write protection](#production-write-protection).
 
 ## Project structure
 
@@ -126,7 +160,7 @@ src/
 │       ├── reports/                Reports routes
 │       └── ...                     Main operations and configuration routes
 ├── components/
-│   ├── layout/                     Page frame (header, profile menu, footer)
+│   ├── layout/                     Page frame (header, profile menu, footer), Back button, messages
 │   ├── legacy/                     React versions of the original jQuery plugins
 │   ├── attendance/                 Attendance module
 │   ├── reports/                    Reports module
@@ -137,7 +171,7 @@ src/
 ├── services/
 │   ├── ams/                        AMS client, server caller, action list, write protection
 │   └── reports/                    Report data functions
-├── lib/                            Dates, address map, session, HTML cleaning
+├── lib/                            Dates, address map, Back button map, session, HTML cleaning
 ├── styles/                         Original stylesheets, scoped under .ams-legacy
 ├── types/                          AMS request and response types
 └── proxy.ts                        Route guard
@@ -162,8 +196,9 @@ When you add a new AMS action, put it in the correct group in `actions.ts`. If y
 - **The original system is the reference.** Keep the same behaviour, messages, requests and layout. Do not add or remove features without agreement.
 - **No dummy data.** Never hard-code data or fake a successful response.
 - **Use the shared code.** Call AMS through `amsPost` (or `reportsApi`), use the components in `components/legacy`, and use `lib/dates.ts` for dates.
+- **Failed requests are handled for you.** Wrap calls in `useAjax()`. It shows the message when AMS is unreachable, slow or returns an error, and sends the user to the login page when the session has ended.
 - **Keep AMS names exactly as they are**, including the original spelling of action and field names.
-- **Adding a page:** register its actions in `actions.ts`, add types, build the component in its module folder, add the route under `app/dashboard/(ams)`, and map the original address in `lib/routes.ts`.
+- **Adding a page:** register its actions in `actions.ts`, add types, build the component in its module folder, add the route under `app/dashboard/(ams)`, map the original address in `lib/routes.ts`, give the page a `title`, and add its parent to `lib/navigation.ts` for the Back button.
 - **Shared folders** (`components/legacy`, `components/layout`, `services/ams`, `lib`) affect all modules. Agree changes with the team and re-test every module.
 - **Naming:** components in PascalCase, helpers in camelCase, route folders in kebab-case. Import from `src` with the `@/` alias.
 
@@ -175,7 +210,7 @@ When you add a new AMS action, put it in the correct group in `actions.ts`. If y
 | Save operations | Implemented to the original request structure; not yet tested end to end (blocked on production) |
 | Pre-save checks (CheckForEmployeeLeave and similar) | Blocked until confirmed as read-only |
 | Duty Roster and roster review with real roster data | Pending verification |
-| Six edit pages opened from Pending Tasks | Not built yet |
+| Six edit pages opened from Pending Tasks | Not built yet; they show "Page not found" inside the AMS frame |
 
 ## Team
 

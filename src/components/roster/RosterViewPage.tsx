@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import AmsUnavailable from "@/components/layout/AmsUnavailable";
 import { loadPageFields } from "@/services/ams/pageFields";
 import RosterView from "./RosterView";
 
@@ -21,6 +22,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export default async function RosterViewPage({ searchParams }: { searchParams: SearchParams }) {
   const outcome = await loadPageFields("Roster/employeerosterview", await searchParams, REQUEST_INPUTS);
   if (outcome.kind === "expired") redirect("/api/auth/logout");
+  if (outcome.kind === "failed") return <AmsUnavailable failure={outcome.failure} />;
   const f = outcome.fields;
   return (
     <RosterView

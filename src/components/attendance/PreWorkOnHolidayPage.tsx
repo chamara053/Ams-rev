@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import AmsUnavailable from "@/components/layout/AmsUnavailable";
 import { loadPageFields } from "@/services/ams/pageFields";
 import PreWorkOnHoliday from "./PreWorkOnHoliday";
 
@@ -6,6 +7,7 @@ import PreWorkOnHoliday from "./PreWorkOnHoliday";
 export default async function PreWorkOnHolidayPage() {
   const outcome = await loadPageFields("Attendance/employeepreworkonholiday", {}, ["serviceNo", "Name", "ImmUserName", "designation"]);
   if (outcome.kind === "expired") redirect("/api/auth/logout");
+  if (outcome.kind === "failed") return <AmsUnavailable failure={outcome.failure} />;
   const f = outcome.fields;
   return (
     <PreWorkOnHoliday

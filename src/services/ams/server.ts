@@ -1,5 +1,6 @@
 import "server-only";
-import { assertAllowed } from "./writeProtection";
+import type { AmsFailure } from "./failures";
+import { assertAllowed, WriteBlockedError } from "./writeProtection";
 
 // Talks to the original AMS server from our server. Pages never call AMS directly:
 // the AMS session cookie only lives here and in our httpOnly cookie.
@@ -15,6 +16,15 @@ function baseUrl(): string {
 export type AmsCallOutcome =
   | { kind: "ok"; response: Response; cookieJar: string }
   | { kind: "expired" };
+
+/** For the pages and the sign-in, where the user waits with nothing on the screen. */
+export const PAGE_TIME_LIMIT = 30;
+
+/** The limit for everything else; long reports take a while. ASP.NET itself stops after 110 seconds. */
+function defaultTimeLimit(): number {
+  const seconds = Number(process.env.AMS_TIMEOUT_SECONDS);
+  return seconds > 0 ? seconds : 120;
+}
 
 interface AmsCallOptions {
   method: "GET" | "POST";
@@ -32,6 +42,21 @@ interface AmsCallOptions {
    * so every call says which original page it belongs to, as the browser did.
    */
   page?: string;
+  /** Seconds to wait for the whole answer. */
+  timeLimit?: number;
+  /** The body is passed on as it arrives (files), so the limit covers only the wait for its start. */
+  streamed?: boolean;
+}
+
+/** Names the failure behind an error thrown by callAms or while reading its response. */
+export function failureOf(error: unknown): AmsFailure {
+  return error instanceof Error && error.name === "TimeoutError" ? "timeout" : "unreachable";
+}
+
+/** Notes a failure in the server log. Only the action and the cause, never the request's data. */
+export function logFailure(path: string, error: unknown) {
+  const cause = error instanceof Error ? (error.cause as { code?: string } | undefined)?.code : undefined;
+  console.error(`[AMS] ${path} failed (${failureOf(error)}): ${error instanceof Error ? error.message : error}${cause ? ` (${cause})` : ""}`);
 }
 
 export async function callAms(options: AmsCallOptions): Promise<AmsCallOutcome> {
@@ -49,13 +74,20 @@ export async function callAms(options: AmsCallOptions): Promise<AmsCallOutcome> 
     if (options.method === "POST") headers.set("Origin", new URL(baseUrl()).origin);
   }
 
+  const limit = new AbortController();
+  const seconds = Math.min(options.timeLimit ?? Infinity, defaultTimeLimit());
+  const timer = setTimeout(() => limit.abort(new DOMException("No answer in time", "TimeoutError")), seconds * 1000);
+  timer.unref();
+
   const response = await fetch(`${baseUrl()}/${options.path}${options.search ?? ""}`, {
     method: options.method,
     headers,
     body: options.body,
     redirect: "manual",
     cache: "no-store",
+    signal: limit.signal,
   });
+  if (options.streamed) clearTimeout(timer);
 
   // An expired session gets redirected to the login page.
   if (response.status >= 300 && response.status < 400) {
@@ -72,6 +104,37 @@ export async function callAms(options: AmsCallOptions): Promise<AmsCallOutcome> 
     response,
     cookieJar: mergeCookies(options.cookieJar ?? "", response.headers.getSetCookie()),
   };
+}
+
+export type AmsPageOutcome =
+  | { kind: "ok"; html: string }
+  | { kind: "expired" }
+  | { kind: "failed"; failure: AmsFailure };
+
+/**
+ * Opens an original page with the user's AMS session and returns its HTML. Only a redirect or the
+ * login page means the session has ended; an error from AMS leaves the user signed in.
+ */
+export async function readAmsPage(options: {
+  path: string;
+  search?: string;
+  page: string;
+  cookieJar: string;
+}): Promise<AmsPageOutcome> {
+  try {
+    const page = await callAms({ ...options, method: "GET", expectJson: false, timeLimit: PAGE_TIME_LIMIT });
+    if (page.kind === "expired") return page;
+    if (!page.response.ok) {
+      console.error(`[AMS] ${options.path} answered ${page.response.status}`);
+      return { kind: "failed", failure: "error" };
+    }
+    const html = await page.response.text();
+    return html.includes('id="buttonLogin"') ? { kind: "expired" } : { kind: "ok", html };
+  } catch (error) {
+    if (error instanceof WriteBlockedError) throw error;
+    logFailure(options.path, error);
+    return { kind: "failed", failure: failureOf(error) };
+  }
 }
 
 /** Applies Set-Cookie headers to a "name=value; name=value" cookie string. */
