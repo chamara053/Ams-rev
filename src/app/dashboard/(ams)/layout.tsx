@@ -5,7 +5,7 @@ import "@/styles/ams-legacy.css";
 import "@/styles/font-awesome.css";
 
 export const metadata: Metadata = {
-  title: "CEB AMS",
+  title: { default: "CEB AMS", template: "%s | CEB AMS" },
   icons: { icon: "/ams/images/fevi.png" },
 };
 

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
-import { callAms } from "@/services/ams/server";
+import { FAILURE_MESSAGES } from "@/services/ams/failures";
+import { callAms, failureOf, logFailure, PAGE_TIME_LIMIT } from "@/services/ams/server";
 import { WriteBlockedError } from "@/services/ams/writeProtection";
 import { SESSION_COOKIE, sessionCookieOptions, USER_COOKIE } from "@/lib/session";
 import { ORIGINAL_HOME_PAGE, toAppRoute } from "@/lib/routes";
@@ -19,7 +20,7 @@ interface ProfileBundle {
 /** "/AMSCEB/Main/categoryselect" (or a full URL) -> "Main/categoryselect". */
 const amsPath = (url: string) => new URL(url, "http://ams.local").pathname.replace(/^\/amsceb\/?/i, "");
 
-const failure = (errorMessage: string, errorShow: string | null = null, status = 200) =>
+const failure = (errorMessage: string, errorShow = "", status = 200) =>
   Response.json(
     { isSuccess: false, errorShow, errorMessage, exceptionDetail: null, dataBundle: null } satisfies AmsResult<null>,
     { status },
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
   try {
     credentials = await request.json();
   } catch {
-    return failure("Invalid request", null, 400);
+    return failure("Invalid request", "", 400);
   }
 
   try {
@@ -43,8 +44,10 @@ export async function POST(request: Request) {
       body: JSON.stringify({ serviceNumber: credentials.serviceNumber, password: credentials.password }),
       contentType: "application/json; charset=utf-8",
       expectJson: true,
+      timeLimit: PAGE_TIME_LIMIT,
     });
     if (login.kind !== "ok") return failure("Login failed");
+    if (!login.response.ok) return failure(FAILURE_MESSAGES.error.text, "", 502);
 
     const result = (await login.response.json()) as AmsResult<string>;
     if (!result.isSuccess) {
@@ -60,8 +63,10 @@ export async function POST(request: Request) {
       page: "",
       cookieJar: login.cookieJar,
       expectJson: false,
+      timeLimit: PAGE_TIME_LIMIT,
     });
-    if (nextPage.kind !== "ok" || !nextPage.response.ok) return failure("Login failed");
+    if (nextPage.kind !== "ok") return failure("Login failed");
+    if (!nextPage.response.ok) return failure(FAILURE_MESSAGES.error.text, "", 502);
     await nextPage.response.arrayBuffer();
 
     // 3. The original prints the user's name and work location into each page on the server.
@@ -74,8 +79,10 @@ export async function POST(request: Request) {
       contentType: "application/json; charset=utf-8",
       cookieJar: nextPage.cookieJar,
       expectJson: true,
+      timeLimit: PAGE_TIME_LIMIT,
     });
     if (profile.kind !== "ok") return failure("Login failed");
+    if (!profile.response.ok) return failure(FAILURE_MESSAGES.error.text, "", 502);
 
     const profileResult = (await profile.response.json()) as AmsResult<ProfileBundle>;
     if (!profileResult.isSuccess || !profileResult.dataBundle?.userDic) {
@@ -102,6 +109,7 @@ export async function POST(request: Request) {
     if (error instanceof WriteBlockedError) {
       return failure("AMS opened a page that the production write protection does not recognise", "", 403);
     }
-    return failure("AMS server could not be reached", null, 502);
+    logFailure("sign-in", error);
+    return failure(FAILURE_MESSAGES[failureOf(error)].text, "", 502);
   }
 }

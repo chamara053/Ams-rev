@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import TileMenu, { type TileCard } from "@/components/attendance/TileMenu";
+
+export const metadata: Metadata = { title: "Work on Holiday" };
 
 const CARDS: TileCard[] = [
   {

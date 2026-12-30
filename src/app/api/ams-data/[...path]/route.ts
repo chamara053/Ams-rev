@@ -17,6 +17,7 @@ export async function GET(_request: NextRequest, context: RouteContext<"/api/ams
       path: path.map(encodeURIComponent).join("/"),
       cookieJar: await getAmsCookieJar(),
       expectJson: false,
+      streamed: true,
     });
     if (outcome.kind === "expired" || !outcome.response.ok) {
       return new Response(null, { status: outcome.kind === "expired" ? 404 : outcome.response.status });

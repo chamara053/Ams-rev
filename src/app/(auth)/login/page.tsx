@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAjax, useSweetAlert } from "@/components/legacy/LegacyRuntime";
 import { amsErrorText } from "@/services/ams/client";
+import { FAILURE_MESSAGES } from "@/services/ams/failures";
 import type { AmsResult } from "@/types/ams";
 
 export default function LoginPage() {
@@ -30,8 +31,8 @@ export default function LoginPage() {
       } else {
         await sweetAlert({ title: "Error", text: amsErrorText(result), type: "error" });
       }
-    } catch (e) {
-      window.alert(String(e));
+    } catch {
+      await sweetAlert({ ...FAILURE_MESSAGES.offline, type: "error" });
     }
   }
 

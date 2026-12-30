@@ -1,10 +1,11 @@
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
-import { isGetAction, isLockedAction, isPostAction } from "@/services/ams/actions";
-import { callAms } from "@/services/ams/server";
+import { isGetAction, isLockedAction, isPostAction, isPublicAction } from "@/services/ams/actions";
+import { FAILURE_MESSAGES } from "@/services/ams/failures";
+import { callAms, failureOf, logFailure } from "@/services/ams/server";
 import { WriteBlockedError, writeBlockedResponse, writesEnabled } from "@/services/ams/writeProtection";
 import { toOriginalPage } from "@/lib/routes";
-import { getAmsCookieJar, SESSION_COOKIE, sessionCookieOptions, USER_COOKIE } from "@/lib/session";
+import { getAmsCookieJar, redirectToLogin, SESSION_COOKIE, sessionCookieOptions, USER_COOKIE } from "@/lib/session";
 
 // Gateway to the original MVC actions. The body and response pass through untouched;
 // only the AMS session cookie is added on the way out. Operations that can change data are
@@ -30,6 +31,8 @@ async function saveCookieJar(previous: string, next: string) {
   }
 }
 
+const failureStatus = (error: unknown) => (failureOf(error) === "timeout" ? 504 : 502);
+
 export async function POST(request: NextRequest, context: Context) {
   const { controller, action } = await context.params;
   const path = `${controller}/${action}`;
@@ -40,7 +43,7 @@ export async function POST(request: NextRequest, context: Context) {
   if (!isPostAction(path)) return new Response(null, { status: 404 });
 
   const jar = await getAmsCookieJar();
-  if (!jar) return expiredResponse();
+  if (!jar && !isPublicAction(path)) return expiredResponse();
 
   try {
     const outcome = await callAms({
@@ -59,22 +62,22 @@ export async function POST(request: NextRequest, context: Context) {
       return expiredResponse();
     }
 
-    await saveCookieJar(jar, outcome.cookieJar);
+    // A visitor who is not signed in gets no session cookie, or they would look signed in.
+    if (jar) await saveCookieJar(jar, outcome.cookieJar);
     return new Response(await outcome.response.text(), {
       status: outcome.response.status,
       headers: { "Content-Type": outcome.response.headers.get("content-type") ?? "application/json" },
     });
   } catch (error) {
     if (error instanceof WriteBlockedError) return writeBlockedResponse();
-    return Response.json({ error: "AMS server could not be reached" }, { status: 502 });
+    logFailure(path, error);
+    return Response.json({ failure: failureOf(error) }, { status: failureStatus(error) });
   }
 }
 
-// The document actions are opened as pages, so an expired session goes to the login page, as on
-// the original, instead of showing the JSON answer in the tab.
-const toLogin = (request: NextRequest) => Response.redirect(new URL("/login", request.url), 303);
-
-// The document actions (the only GETs); the attached file is streamed through.
+// The document actions (the only GETs); the attached file is streamed through. They are opened as
+// pages, so an expired session goes to the login page, as on the original, instead of showing the
+// JSON answer in the tab.
 export async function GET(request: NextRequest, context: Context) {
   const { controller, action } = await context.params;
   const path = `${controller}/${action}`;
@@ -85,7 +88,7 @@ export async function GET(request: NextRequest, context: Context) {
   if (!isGetAction(path)) return new Response(null, { status: 404 });
 
   const jar = await getAmsCookieJar();
-  if (!jar) return toLogin(request);
+  if (!jar) return redirectToLogin();
 
   try {
     const outcome = await callAms({
@@ -94,12 +97,13 @@ export async function GET(request: NextRequest, context: Context) {
       search: request.nextUrl.search,
       cookieJar: jar,
       expectJson: false,
+      streamed: true,
       page: toOriginalPage(request.headers.get("referer")),
     });
 
     if (outcome.kind === "expired") {
       await endSession();
-      return toLogin(request);
+      return redirectToLogin();
     }
 
     await saveCookieJar(jar, outcome.cookieJar);
@@ -111,6 +115,8 @@ export async function GET(request: NextRequest, context: Context) {
     return new Response(outcome.response.body, { status: outcome.response.status, headers });
   } catch (error) {
     if (error instanceof WriteBlockedError) return writeBlockedResponse();
-    return Response.json({ error: "AMS server could not be reached" }, { status: 502 });
+    logFailure(path, error);
+    // Shown as it is in the document's own tab.
+    return new Response(FAILURE_MESSAGES[failureOf(error)].text, { status: failureStatus(error) });
   }
 }
